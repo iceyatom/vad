@@ -9,7 +9,7 @@ A step-by-step template for building a production-ready web app with Next.js, Ty
 - [x] Step 1 — Initialize the Next.js project
 - [x] Step 2 — Install and configure Prettier & ESLint
 - [x] Step 3 — Initialize Prisma ORM
-- [ ] Step 4 — Docker development environment
+- [x] Step 4 — Docker MySQL container
 - [ ] Step 5 — ...
 
 ---
@@ -138,6 +138,14 @@ model User {
 | `npm run db:push` | Push schema changes directly without a migration file |
 | `npm run db:studio` | Open Prisma Studio — a visual database browser |
 
+### Resetting and reseeding
+
+```bash
+npx prisma migrate reset
+```
+
+This drops the database, reapplies all migrations, and **automatically runs the seed file** at the end. No extra step needed — the seed command is configured in [prisma.config.ts](prisma.config.ts) under `migrations.seed` and Prisma calls it as part of the reset flow. Pass `--skip-seed` to reset without seeding.
+
 ### Typical workflow
 
 ```bash
@@ -171,6 +179,63 @@ export const prisma =
   globalForPrisma.prisma ?? new PrismaClient();
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+```
+
+---
+
+## Step 4 — Docker MySQL container
+
+The local database runs in a Docker container. The credentials and port are set in [.env](.env) and match the `DATABASE_URL` automatically.
+
+### Start the container
+
+```bash
+docker run -d --name vad --env-file .env -p 3307:3306 mysql:8.0
+```
+
+| Flag | Purpose |
+|---|---|
+| `-d` | Run in the background (detached) |
+| `--name vad` | Container name |
+| `--env-file .env` | Seeds `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` into the container |
+| `-p 3307:3306` | Maps host port `3307` → container port `3306` |
+
+### Connection
+
+The `DATABASE_URL` in `.env` already points at this container:
+
+```env
+DATABASE_URL="mysql://app:app@localhost:3307/vad"
+SHADOW_DATABASE_URL="mysql://app:app@localhost:3307/vad_shadow"
+```
+
+### One-time database setup (required for Prisma migrations)
+
+After the container is running, connect to MySQL as root and run these commands once to create the shadow database and grant the `app` user the permissions Prisma needs to run migrations:
+
+```bash
+docker exec -it vad mysql -u root -proot
+```
+
+Then inside the MySQL terminal:
+
+```sql
+CREATE DATABASE vad_shadow;
+
+GRANT CREATE, ALTER, DROP, INDEX, REFERENCES ON `vad`.* TO 'app'@'%';
+
+GRANT CREATE, ALTER, DROP, INDEX, REFERENCES ON `vad_shadow`.* TO 'app'@'%';
+```
+
+The shadow database (`vad_shadow`) is a temporary database Prisma uses internally during `migrate dev` to detect schema drift — it is never written to by the app.
+
+### Common container commands
+
+```bash
+docker stop vad       # stop the container
+docker start vad      # restart it
+docker rm vad         # remove the container (data is lost unless a volume is mounted)
+docker logs vad       # view MySQL logs
 ```
 
 ---
