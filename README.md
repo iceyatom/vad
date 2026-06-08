@@ -93,39 +93,53 @@ All commands run from the project root.
 
 ```bash
 npm install @prisma/client
-npm install --save-dev prisma dotenv
+npm install --save-dev prisma@6 dotenv
 ```
+
+> Prisma 7 does not have a MySQL driver adapter yet. Pin to Prisma 6 for native MySQL support.
 
 ### Initialize
 
 ```bash
-npx prisma init --datasource-provider postgresql
+npx prisma init --datasource-provider mysql
 ```
 
 This creates three files:
 
 - [prisma/schema.prisma](prisma/schema.prisma) — your database schema (models go here)
-- [prisma.config.ts](prisma.config.ts) — Prisma CLI config, reads `DATABASE_URL` from `.env` via `dotenv`
-- [.env](.env) — holds your `DATABASE_URL` connection string (never committed — already in `.gitignore`)
+- [prisma.config.ts](prisma.config.ts) — Prisma CLI config; handles migration URL and seed command
+- [.env](.env) — holds connection strings (never committed — already in `.gitignore`)
 
 ### Configure the connection string
 
-Edit `.env` with your PostgreSQL connection string:
+Edit `.env` with your MySQL connection strings. The shadow database is a temporary database Prisma uses internally during `migrate dev` to detect schema drift:
 
 ```env
-DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE?schema=public"
+DATABASE_URL="mysql://USER:PASSWORD@HOST:3307/DATABASE"
+SHADOW_DATABASE_URL="mysql://USER:PASSWORD@HOST:3307/DATABASE_shadow"
+```
+
+The `shadowDatabaseUrl` lives in [prisma.config.ts](prisma.config.ts) (not the schema) and `DATABASE_URL` stays in the schema's `datasource` block:
+
+```prisma
+datasource db {
+  provider          = "mysql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
 ```
 
 ### Define your first model
 
-Add models to [prisma/schema.prisma](prisma/schema.prisma):
+Add models to [prisma/schema.prisma](prisma/schema.prisma). This project's initial model:
 
 ```prisma
-model User {
+model Account {
   id        Int      @id @default(autoincrement())
   email     String   @unique
-  name      String?
+  password  String
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 ```
 
